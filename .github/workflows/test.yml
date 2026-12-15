@@ -1,0 +1,31 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash  # Git Bash on Windows, as Claude Code uses there
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        working-directory: plugins/saber
+        run: python -m unittest discover -s tests -t . -v
+      - name: Launcher finds Python and answers
+        run: |
+          git init -q demo && cd demo
+          bash ../plugins/saber/scripts/saber status
+          echo '{"cwd": "'"$PWD"'", "tool_name": "Bash", "tool_input": {"command": "ls"}}' \
+            | bash ../plugins/saber/scripts/saber hook

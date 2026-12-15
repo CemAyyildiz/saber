@@ -11,14 +11,14 @@ approve your own work: the Oracle and the gate do that.
 1. Check the criteria are frozen:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" check-criteria
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" check-criteria
    ```
 
    If it fails, stop and tell the user (`/saber:approve` is theirs to run).
 2. Check the state:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" status
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" status
    ```
 
    If the Oracle bundle is already frozen, go to step 5.
@@ -29,7 +29,7 @@ approve your own work: the Oracle and the gate do that.
 4. Freeze the bundle:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" freeze
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" freeze
    ```
 
    A `halt:<reason>` other than `already-frozen` means the bundle was rejected and moved to
@@ -39,7 +39,7 @@ approve your own work: the Oracle and the gate do that.
    suite that takes longer than ten minutes, run it in the background and wait for it to finish:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" gate
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" gate
    ```
 
 6. Report the verdict check by check, and repeat every `NOTE` line to the user word for word: a

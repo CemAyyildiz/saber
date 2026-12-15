@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -33,10 +34,35 @@ def _lock_hash(d) -> str | None:
     return json.loads(p.read_text())["hash"]
 
 
+def shell_argv(cmd: str, platform: str = sys.platform, env=None) -> tuple:
+    """How to run a config command: through Git Bash on Windows when the launcher found it (the
+    commands are written in POSIX shell), otherwise the platform shell."""
+    env = os.environ if env is None else env
+    if platform == "win32" and env.get("SABER_SHELL"):
+        return [env["SABER_SHELL"], "-c", cmd], False
+    return cmd, True
+
+
+def bundle_arg(bundle_dir, platform: str = sys.platform) -> str:
+    """{bundle} in a command: forward slashes on Windows, which both bash and Windows tools read."""
+    return bundle_dir.as_posix() if platform == "win32" else str(bundle_dir)
+
+
+def spawn_kwargs(platform: str = sys.platform) -> dict:
+    if platform == "win32":
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)}
+    return {"start_new_session": True}
+
+
+def kill_argv(pid: int) -> list:
+    return ["taskkill", "/PID", str(pid), "/T", "/F"]
+
+
 def _run(cmd: str, root, env=None) -> tuple:
+    args, shell = shell_argv(cmd)
     try:
-        r = subprocess.run(cmd, shell=True, cwd=str(root), capture_output=True, text=True,
-                           env=env, timeout=TEST_TIMEOUT)
+        r = subprocess.run(args, shell=shell, cwd=str(root), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env, timeout=TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
         return False, f"timed out after {TEST_TIMEOUT}s"
     out = (r.stdout + r.stderr)[-TAIL:]
@@ -84,6 +110,13 @@ def _wait_ready(url: str, proc) -> bool:
 def _stop(proc) -> None:
     if proc.poll() is not None:
         return
+    if sys.platform == "win32":
+        subprocess.run(kill_argv(proc.pid), capture_output=True)  # the whole tree, like killpg
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        return
     try:
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=10)
@@ -98,7 +131,7 @@ def _oracle_test(root, cfg: dict, bundle_dir) -> dict:
     cmd = cfg.get("oracle_test")
     if not cmd:
         return _check("oracle_test", False, "oracle_test is not configured: run /saber:init")
-    cmd = cmd.replace("{bundle}", str(bundle_dir))
+    cmd = cmd.replace("{bundle}", bundle_arg(bundle_dir))
     service = cfg.get("service")
     if not service:
         ok, detail = _run(cmd, root)
@@ -112,9 +145,10 @@ def _oracle_test(root, cfg: dict, bundle_dir) -> dict:
     port = urllib.parse.urlparse(service["url"]).port
     if port:
         env["PORT"] = str(port)
-    proc = subprocess.Popen(service["start"], shell=True, cwd=str(root), env=env,
+    args, shell = shell_argv(service["start"], env=env)
+    proc = subprocess.Popen(args, shell=shell, cwd=str(root), env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            start_new_session=True)
+                            **spawn_kwargs())
     try:
         if not _wait_ready(service["url"], proc):
             return _check("oracle_test", False, f"service did not answer at {service['url']}")

@@ -5,7 +5,7 @@ import shlex
 import tempfile
 import unittest
 
-from tests.helpers import SABER_PY, make_repo, write
+from tests.helpers import SABER_PY, SCRIPTS, make_repo, symlink_or_skip, write
 from tests.test_freeze_gate import bundle, project
 from saberlib import rounds
 from saberlib.freeze import freeze
@@ -13,7 +13,8 @@ from saberlib.gate import run_gate
 from saberlib.hook import decide, main_hook
 
 ORACLE = "saber:saber-oracle"
-CLI = f'python3 "{SABER_PY}"'
+LAUNCHER = SCRIPTS / "saber"
+CLI = f'bash "{LAUNCHER}"'
 
 
 def ev(root, tool, agent=None, **tool_input):
@@ -74,7 +75,7 @@ class OracleTests(unittest.TestCase):
 
     def test_oracle_symlink_escape_denied(self):
         link = self.root / ".saber/rounds/gh-1/oracle/peek.py"
-        link.symlink_to(self.root / "calc.py")
+        symlink_or_skip(self, link, self.root / "calc.py")
         self.assertIsNotNone(self.read(link))
 
     def test_oracle_grep_without_path_denied(self):
@@ -135,7 +136,7 @@ class BuilderTests(unittest.TestCase):
 
     def test_builder_write_approve_script_denied(self):
         self.assertIsNotNone(decide(ev(self.root, "Write", file_path=str(self.root / "x.sh"),
-                                       content=f'python3 "{SABER_PY}" approve\n')))
+                                       content=f'{CLI} approve\n')))
         self.assertIsNotNone(decide(ev(self.root, "Edit", file_path=str(self.root / "x.sh"),
                                        old_string="a", new_string="saber.py close done")))
 
@@ -152,7 +153,8 @@ class BuilderTests(unittest.TestCase):
     def test_bash_saber_status_ok(self):
         self.assertIsNone(self.bash(f"{CLI} status"))
         self.assertIsNone(self.bash(f"{CLI} gate"))
-        self.assertIsNone(self.bash(f"python3 {shlex.quote(str(SABER_PY))} freeze"))
+        self.assertIsNone(self.bash(f"bash {shlex.quote(str(LAUNCHER))} freeze"))
+        self.assertIsNone(self.bash(f'"{LAUNCHER}" status'))
         self.assertIsNone(self.bash(
             f"{CLI} spec --id gh-2 --issue-file SABER_ISSUE.md --criteria-file SABER_CRITERIA.md"))
 
@@ -165,9 +167,15 @@ class BuilderTests(unittest.TestCase):
         self.assertIsNotNone(self.bash(f"{CLI} approve"))
         self.assertIsNotNone(self.bash(f"{CLI} close done"))
 
-    def test_bash_other_saber_py_denied(self):
-        fake = write(self.root, "tools/saber.py", "print('hi')\n")
-        self.assertIsNotNone(self.bash(f"python3 {fake} status"))
+    def test_bash_other_saber_launcher_denied(self):
+        fake = write(self.root, "tools/scripts/saber", "echo hi\n")
+        self.assertIsNotNone(self.bash(f'bash "{fake}" status'))
+        self.assertIsNotNone(self.bash(f'bash "{fake}" approve'))
+
+    def test_bash_direct_python_call_denied(self):
+        # Only the launcher form is allowed, so there is one shape to check.
+        self.assertIsNotNone(self.bash(f'python3 "{SABER_PY}" status'))
+        self.assertIsNotNone(self.bash(f'python3 "{SABER_PY}" approve'))
 
     def test_bash_mentions_saber_dir_denied(self):
         self.assertIsNotNone(self.bash("cat .saber/rounds/gh-1/criteria.md"))
@@ -234,6 +242,42 @@ class BuilderTests(unittest.TestCase):
     def test_round_closed_allows_commit(self):
         rounds.close(self.root, "abandon", "test")
         self.assertIsNone(self.bash("git commit -m x"))
+
+
+class WindowsPathTests(unittest.TestCase):
+    def test_oracle_glob_refuses_drive_and_unc_patterns(self):
+        root = make_repo()
+        write(root, ".saber/active", "gh-1\n")
+        rd = root / ".saber/rounds/gh-1"
+        rd.mkdir(parents=True, exist_ok=True)
+        for pattern in ("C:/Users/**", "c:\\x\\*", "\\\\server\\share\\*"):
+            out = decide({"cwd": str(root), "tool_name": "Glob", "agent_type": "saber:saber-oracle",
+                          "tool_input": {"pattern": pattern, "path": str(rd)}})
+            self.assertIsNotNone(out, pattern)
+
+    def test_allowed_pattern_takes_windows_paths(self):
+        from saberlib.hook import BASH_ALLOWED
+        for cmd in (r'bash "C:\Users\me\.claude\plugins\cache\saber\saber\0.1.2\scripts\saber" status',
+                    'bash "/c/Users/me/.claude/plugins/cache/saber/scripts/saber" gate',
+                    'bash /home/me/.claude/plugins/saber/scripts/saber freeze'):
+            m = BASH_ALLOWED.match(cmd)
+            self.assertIsNotNone(m, cmd)
+
+    def test_allowed_pattern_refuses_quote_breaking(self):
+        from saberlib.hook import BASH_ALLOWED
+        for cmd in ('bash "x\\" ; rm -rf y; \\"/scripts/saber" status',
+                    'bash "/a/scripts/saber" status; rm -rf .saber',
+                    'bash "/a/scripts/saber" status `id`'):
+            self.assertIsNone(BASH_ALLOWED.match(cmd), cmd)
+
+    def test_native_converts_git_bash_drive_paths(self):
+        from saberlib.hook import native
+        self.assertEqual(native("/c/Users/me/x", "win32"), "C:/Users/me/x")
+        self.assertEqual(native("/C/Users/me", "win32"), "C:/Users/me")
+        self.assertEqual(native("/c", "win32"), "C:/")
+        self.assertEqual(native(r"C:\Users\me", "win32"), r"C:\Users\me")
+        self.assertEqual(native("/c/Users/me", "linux"), "/c/Users/me")
+        self.assertEqual(native("/home/me", "win32"), "/home/me")
 
 
 if __name__ == "__main__":

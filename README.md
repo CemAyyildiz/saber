@@ -29,8 +29,11 @@ In Claude Code:
 /plugin install saber@saber
 ```
 
-Requirements: `python3` 3.9 or newer, `git`, and optionally the GitHub CLI `gh` (to read issues).
-macOS and Linux are supported. Windows is best effort.
+Requirements: Python 3.9 or newer, `git`, `bash`, and optionally the GitHub CLI `gh` (to read
+issues). Runs on macOS, Linux and Windows. On Windows, `bash` is Git Bash from Git for Windows,
+which Claude Code needs there anyway. SABER finds Python as `python3`, `python` or `py -3` and skips
+the Microsoft Store placeholder. If it finds none while a round is open, it refuses tool calls
+rather than letting them through unchecked. Every push is tested on all three systems.
 
 ## Quick start
 
@@ -82,7 +85,10 @@ A `PreToolUse` hook checks every tool call while a round is open:
 ```
 
 - `builder_test`: your project's own test command.
-- `oracle_test`: runs the Oracle's bundle; `{bundle}` becomes its absolute path.
+- `oracle_test`: runs the Oracle's bundle; `{bundle}` becomes its absolute path (with forward
+  slashes on Windows).
+- Commands run in `bash` on every system, so write them in POSIX shell form. Use the Python
+  command that works on your machine (`python` on most Windows installs).
 - `contract`: what the Oracle may read. Keep implementation and tests out of it.
 - `service` (optional): for HTTP services. The gate checks that nothing already answers at `url`,
   starts the service with `PORT` set to the URL's port, waits for it to answer, runs the Oracle's

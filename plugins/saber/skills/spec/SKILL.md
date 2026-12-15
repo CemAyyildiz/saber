@@ -33,7 +33,7 @@ Request: $ARGUMENTS
 4. Open the round with one plain command:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" spec --id <id> --issue-file SABER_ISSUE.md --criteria-file SABER_CRITERIA.md
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" spec --id <id> --issue-file SABER_ISSUE.md --criteria-file SABER_CRITERIA.md
    ```
 
    It moves the drafts into `.saber/rounds/<id>/` and marks the round active. If it refuses

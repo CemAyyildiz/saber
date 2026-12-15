@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,8 +41,18 @@ def write(root: Path, rel: str, text: str) -> Path:
     return p
 
 
+def symlink_or_skip(test, link: Path, target: Path) -> None:
+    """Windows makes symlinks only with Developer Mode or admin rights."""
+    try:
+        link.symlink_to(target)
+    except OSError:
+        test.skipTest("symlinks are not available here")
+
+
 def run_cli(root: Path, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
     env = dict(os.environ)
+    if sys.platform == "win32" and shutil.which("bash"):
+        env["SABER_SHELL"] = shutil.which("bash")  # what the launcher sets on Windows
     return subprocess.run(
         [sys.executable, "-I", str(SABER_PY), *args],
         cwd=root, input=stdin, capture_output=True, text=True, env=env,

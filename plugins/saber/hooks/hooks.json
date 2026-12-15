@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/saber.py\" hook",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/saber\" hook",
             "timeout": 30
           }
         ]

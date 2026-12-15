@@ -2,7 +2,7 @@
 name: close
 description: End the open SABER round - "done" after a passing verdict, or "abandon <reason>". Only the user can run this.
 disable-model-invocation: true
-allowed-tools: Bash(python3 *saber.py* close*), Bash(python3 *saber.py* status*)
+allowed-tools: Bash(bash *saber* close*), Bash(bash *saber* status*)
 argument-hint: done | abandon <reason>
 ---
 
@@ -10,7 +10,7 @@ argument-hint: done | abandon <reason>
 
 Result:
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" close $ARGUMENTS 2>&1`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" close $ARGUMENTS 2>&1`
 
 Report the result above to the user in one or two sentences. Do not run `close` yourself and do
 not change anything under `.saber/`. If it failed because the arguments were missing, tell them the

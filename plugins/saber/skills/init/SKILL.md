@@ -11,6 +11,10 @@ It opens no round, so nothing is gated yet.
 1. Look at the repository to propose values. Read the manifest files that exist (`package.json`,
    `pyproject.toml`, `setup.cfg`, `pom.xml`, `build.gradle*`, `go.mod`, `Cargo.toml`, `Makefile`) and
    the README.
+   - Use the Python command that really works on this machine: check `python3 --version`, then
+     `python --version`, then `py -3 --version`, and write that name in the commands (on Windows it
+     is usually `python`). The commands run in bash (Git Bash on Windows), so write them in POSIX
+     shell form.
    - **builder_test**: the command that runs the project's own tests, e.g. `npm test`,
      `python3 -m pytest -q`, `mvn -B -q verify`, `go test ./...`, `cargo test`.
    - **oracle_test**: the command that runs the Oracle's bundle folder. `{bundle}` is replaced with
@@ -25,7 +29,7 @@ It opens no round, so nothing is gated yet.
    refuses anything else that touches `.saber/`):
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" init --builder-test "<cmd>" --oracle-test "<cmd>" --contract "<glob>" --contract "<glob>"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" init --builder-test "<cmd>" --oracle-test "<cmd>" --contract "<glob>" --contract "<glob>"
    ```
 
    Add `--service-start "<cmd>" --service-url "<url>"` for a service, and `--force` to replace an

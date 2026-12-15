@@ -10,7 +10,7 @@ from saberlib.hook import ALLOWED_SUBS, BASH_ALLOWED, OWN_CLI
 REPO = PLUGIN.parent.parent
 SKILLS = ("init", "spec", "approve", "verify", "status", "close")
 # Calls Claude makes through the Bash tool; `!` lines run at skill load and never reach the hook.
-INVOKE = re.compile(r'(?<!`)python3 "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/saber\.py" [^`\n]*')
+INVOKE = re.compile(r'(?<!`)bash "\$\{CLAUDE_PLUGIN_ROOT\}/scripts/saber" [^`\n]*')
 
 
 def frontmatter(text: str) -> dict:
@@ -29,7 +29,7 @@ class LayoutTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
         market = json.loads((REPO / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(plugin["name"], "saber")
-        self.assertEqual(plugin["version"], "0.1.1")
+        self.assertEqual(plugin["version"], "0.1.2")
         self.assertEqual(plugin["license"], "MIT")
         self.assertEqual(market["name"], "saber")
         [entry] = market["plugins"]
@@ -49,8 +49,8 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(fm.get("disable-model-invocation"), "true")
             # `!` lines only run when the skill grants their command, and the grant stays narrow.
             self.assertEqual(fm.get("allowed-tools"),
-                             f"Bash(python3 *saber.py* {name}*), Bash(python3 *saber.py* status*)")
-            self.assertIn(f'!`python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/saber.py" {name}', text)
+                             f"Bash(bash *saber* {name}*), Bash(bash *saber* status*)")
+            self.assertIn(f'!`bash "${{CLAUDE_PLUGIN_ROOT}}/scripts/saber" {name}', text)
 
     def test_skill_cli_calls_pass_the_hook(self):
         seen = set()
@@ -65,7 +65,7 @@ class LayoutTests(unittest.TestCase):
                 concrete = re.sub(r"<[^>]+>", "x", concrete)
                 m = BASH_ALLOWED.match(concrete)
                 self.assertIsNotNone(m, call)
-                self.assertEqual((PLUGIN / "scripts/saber.py").resolve(), OWN_CLI)
+                self.assertEqual((PLUGIN / "scripts/saber").resolve(), OWN_CLI)
         self.assertTrue({"spec", "freeze", "gate", "status", "check-criteria"} <= seen, seen)
         self.assertTrue(seen <= set(ALLOWED_SUBS))
 
@@ -78,10 +78,18 @@ class LayoutTests(unittest.TestCase):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
         [entry] = hooks["PreToolUse"]
         self.assertNotIn("matcher", entry)
-        self.assertIn('scripts/saber.py\" hook', entry["hooks"][0]["command"])
+        self.assertEqual(entry["hooks"][0]["command"], 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" hook')
+
+    def test_launcher_is_executable_and_python_free(self):
+        import os
+        launcher = PLUGIN / "scripts/saber"
+        self.assertTrue(os.access(launcher, os.X_OK))
+        self.assertNotIn("python3 \"${CLAUDE_PLUGIN_ROOT}", (PLUGIN / "hooks/hooks.json").read_text())
+        for name in SKILLS:
+            self.assertNotIn("saber.py", (PLUGIN / "skills" / name / "SKILL.md").read_text(), name)
 
     def test_repo_files(self):
-        for rel in ("README.md", "LICENSE", ".gitignore"):
+        for rel in ("README.md", "LICENSE", ".gitignore", ".gitattributes"):
             self.assertTrue((REPO / rel).is_file(), rel)
 
 

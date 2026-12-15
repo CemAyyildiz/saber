@@ -2,18 +2,18 @@
 name: approve
 description: SABER step 2 (Approve) - the user freezes the open round's acceptance criteria. Only the user can run this.
 disable-model-invocation: true
-allowed-tools: Bash(python3 *saber.py* approve*), Bash(python3 *saber.py* status*)
+allowed-tools: Bash(bash *saber* approve*), Bash(bash *saber* status*)
 ---
 
 # SABER Approve
 
 Result of freezing the criteria:
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" approve 2>&1`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" approve 2>&1`
 
 Current round:
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" status 2>&1`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" status 2>&1`
 
 Report the result above to the user in one or two sentences. Do not run `approve` yourself and do
 not change anything under `.saber/`.

@@ -6,7 +6,7 @@ import socket
 import sys
 import unittest
 
-from tests.helpers import make_repo, write
+from tests.helpers import make_repo, write, symlink_or_skip
 from saberlib import rounds, state
 from saberlib.freeze import freeze
 from saberlib.gate import release_check, run_gate
@@ -101,7 +101,7 @@ class FreezeTests(unittest.TestCase):
     def test_freeze_halts_on_symlink(self):
         root = project()
         bundle(root)
-        (root / ".saber/rounds/gh-1/oracle/link.py").symlink_to(root / "calc.py")
+        symlink_or_skip(self, root / ".saber/rounds/gh-1/oracle/link.py", root / "calc.py")
         with self.assertRaisesRegex(state.SaberError, "halt:symlink"):
             freeze(root)
 
@@ -120,6 +120,29 @@ class FreezeTests(unittest.TestCase):
         self.assertEqual(lock["hash"], r["hash"])
         with self.assertRaisesRegex(state.SaberError, "halt:already-frozen"):
             freeze(root)
+
+
+class PlatformTests(unittest.TestCase):
+    def test_commands_run_in_git_bash_on_windows(self):
+        from saberlib.gate import shell_argv
+        env = {"SABER_SHELL": r"C:\Program Files\Git\usr\bin\bash.exe"}
+        self.assertEqual(shell_argv("pytest -q 'a b'", "win32", env),
+                         ([r"C:\Program Files\Git\usr\bin\bash.exe", "-c", "pytest -q 'a b'"], False))
+        self.assertEqual(shell_argv("pytest", "win32", {}), ("pytest", True))
+        self.assertEqual(shell_argv("pytest", "linux", env), ("pytest", True))
+
+    def test_bundle_path_uses_forward_slashes_on_windows(self):
+        from pathlib import PureWindowsPath, PurePosixPath
+        from saberlib.gate import bundle_arg
+        self.assertEqual(bundle_arg(PureWindowsPath(r"C:\p\.saber\rounds\x\oracle"), "win32"),
+                         "C:/p/.saber/rounds/x/oracle")
+        self.assertEqual(bundle_arg(PurePosixPath("/p/.saber/oracle"), "linux"), "/p/.saber/oracle")
+
+    def test_service_process_handling_per_platform(self):
+        from saberlib.gate import kill_argv, spawn_kwargs
+        self.assertEqual(spawn_kwargs("linux"), {"start_new_session": True})
+        self.assertIn("creationflags", spawn_kwargs("win32"))
+        self.assertEqual(kill_argv(1234), ["taskkill", "/PID", "1234", "/T", "/F"])
 
 
 class GateTests(unittest.TestCase):

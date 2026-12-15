@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# SABER launcher: run saber.py with a working Python 3.9+ on macOS, Linux and Windows (Git Bash).
+#
+# Tries python3, python, then the Windows launcher `py -3`. A candidate counts only if it really
+# runs Python 3.9 or newer, so a broken python3 is skipped, and the Microsoft Store alias under
+# ...\Microsoft\WindowsApps is never started at all. With no Python, `hook` refuses while a SABER
+# round is open (fail closed) and stays out of the way otherwise.
+
+export PYTHONUTF8=1  # Windows Python would otherwise read and write files as cp1252
+
+src="${BASH_SOURCE[0]//\\//}"  # C:\x\scripts\saber -> C:/x/scripts/saber
+case "$src" in */*) script="${src%/*}/saber.py" ;; *) script=saber.py ;; esac
+if command -v cygpath >/dev/null 2>&1; then
+    # Git Bash: hand Windows paths to the Windows Python, and tell the gate which bash runs
+    # the project's test commands.
+    script="$(cygpath -w "$script")"
+    export SABER_SHELL="$(cygpath -w "$BASH")"
+fi
+
+for candidate in python3 python "py -3"; do
+    read -r -a cmd <<< "$candidate"
+    where="$(command -v "${cmd[0]}" 2>/dev/null)" || continue
+    shopt -s nocasematch
+    case "$where" in */WindowsApps/*|*\\WindowsApps\\*) shopt -u nocasematch; continue ;; esac
+    shopt -u nocasematch
+    if "${cmd[@]}" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+        exec "${cmd[@]}" "$script" "$@"
+    fi
+done
+
+if [ "$1" = "hook" ]; then
+    d="$PWD"
+    while :; do
+        if [ -e "$d/.saber/active" ]; then
+            printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "SABER: a round is open but no Python 3.9+ was found to check this call. Install Python from https://python.org (on Windows, untick the Store alias in Settings > Apps > Advanced app settings > App execution aliases)."}}'
+            exit 0
+        fi
+        [ -e "$d/.git" ] && exit 0
+        parent="${d%/*}"
+        [ -z "$parent" ] && parent=/
+        [ "$parent" = "$d" ] && exit 0
+        d="$parent"
+    done
+fi
+
+echo "saber: no Python 3.9 or newer found (tried python3, python, py -3). Install it from https://python.org." >&2
+exit 1

@@ -7,22 +7,25 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from .state import SaberError, active_round, load_config, repo_root, round_dir, saber_dir
 
-OWN_CLI = (Path(__file__).resolve().parent.parent / "saber.py").resolve()
+OWN_CLI = (Path(__file__).resolve().parent.parent / "saber").resolve()  # the bash launcher
 ALLOWED_SUBS = ("init", "spec", "check-criteria", "freeze", "gate", "release-check", "status")
+# One shape only: [bash] "<path>/scripts/saber" <sub> [plain args]. A quoted path may hold
+# Windows backslashes but never a quote, `$` or backtick; args hold no shell operators.
 BASH_ALLOWED = re.compile(
-    r'^\s*(?:python3?\s+)?'
-    r'(?:"(?P<q>[^"$`\\]*saber\.py)"|(?P<u>[^\s"\';|&$`<>()\\]*saber\.py))'
+    r'^\s*(?:bash\s+)?'
+    r'(?:"(?P<q>[^"$`\n]*[\\/]scripts[\\/]saber)"|(?P<u>[^\s"\';|&$`<>()\\]*/scripts/saber))'
     r'\s+(?P<sub>' + "|".join(re.escape(s) for s in ALLOWED_SUBS) + r')'
     r'(?P<args>\s+[^;|&$`<>()\\\n]*)?\s*$'
 )
-MENTIONS_SABER = re.compile(r"\.saber\b|saber\.py")
+MENTIONS_SABER = re.compile(r"\.saber\b|saber\.py|scripts[\\/]+saber\b")
 GATED = [re.compile(r"\bgit\b.*\b(commit|merge)\b", re.S), re.compile(r"\bgh\s+pr\s+merge\b")]
-HUMAN_ONLY = re.compile(r"saber\.py[\"']?\s+(approve|close)\b")
-TAMPER = re.compile(r"\.claude/(settings[\w.]*\.json|agents\b)|disableAllHooks|\bclaude\s+plugins?\b")
+HUMAN_ONLY = re.compile(r"(saber\.py|scripts[\\/]+saber)[\"']?\s+(approve|close)\b")
+TAMPER = re.compile(r"\.claude[\\/](settings[\w.]*\.json|agents\b)|disableAllHooks|\bclaude\s+plugins?\b")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
@@ -30,17 +33,26 @@ def _guards_config(p: Path, root: Path) -> bool:
     """Files that could switch the SABER hook off or replace its Oracle."""
     for base in (root, Path.home()):
         cdir = (base / ".claude").resolve()
-        if _inside(p, cdir / "agents") or (p.parent == cdir and p.name.startswith("settings")):
+        if _inside(p, cdir / "agents") or (p.parent == cdir and p.name.lower().startswith("settings")):
             return True
     return False
 # Read/Glob/Grep/Write are path-checked; the rest only report back and touch no files.
 ORACLE_TOOLS = ("Read", "Glob", "Grep", "Write", "SubagentHandback", "TodoWrite")
 
 
+def native(p: str, platform: str = sys.platform) -> str:
+    """Git Bash spells C:\\x as /c/x; Windows Python needs the drive form."""
+    if platform == "win32":
+        m = re.match(r"^/([A-Za-z])(/.*)?$", p)
+        if m:
+            return m.group(1).upper() + ":" + (m.group(2) or "/")
+    return p
+
+
 def _path(root: Path, cwd: str, p) -> Path:
-    q = Path(str(p)).expanduser()
+    q = Path(native(str(p))).expanduser()
     if not q.is_absolute():
-        q = Path(cwd) / q
+        q = Path(native(cwd)) / q
     return q.resolve()
 
 
@@ -68,7 +80,7 @@ def _oracle(event: dict, root: Path, rid: str) -> str | None:
     if tool in ("Glob", "Grep"):
         for key in ("pattern", "glob"):
             v = str(ti.get(key) or "")
-            if (tool == "Glob" or key == "glob") and (".." in v or v.startswith(("/", "~"))):
+            if (tool == "Glob" or key == "glob") and (".." in v or v.startswith(("/", "~", "\\")) or re.match(r"^[A-Za-z]:", v)):
                 return "the Oracle may not search outside its round folder"
         if not ti.get("path"):
             return f"the Oracle must give {tool} a path inside .saber/rounds/{rid}/"
@@ -98,10 +110,11 @@ def _bash(command: str, root: Path, cwd: str) -> str | None:
     if MENTIONS_SABER.search(command):
         m = BASH_ALLOWED.match(command)
         if not m:
-            return ("only a single plain call of the plugin's saber.py "
+            return ("only a single plain call of the plugin's launcher, "
+                    'bash "<plugin>/scripts/saber" <command> '
                     f"({', '.join(ALLOWED_SUBS)}) may touch .saber/")
         if _path(root, cwd, m.group("q") or m.group("u")) != OWN_CLI:
-            return "only the SABER plugin's own saber.py may touch .saber/"
+            return "only the SABER plugin's own launcher may touch .saber/"
         return None
     if any(g.search(command) for g in GATED):
         from .gate import release_check

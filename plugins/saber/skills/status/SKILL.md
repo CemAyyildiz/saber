@@ -6,7 +6,7 @@ description: Show the open SABER round - its criteria, whether they are approved
 # SABER Status
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" status
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/saber" status
 ```
 
 Run it and summarise the output for the user in a few lines, ending with the next step:
