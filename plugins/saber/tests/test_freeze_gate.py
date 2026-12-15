@@ -201,6 +201,18 @@ class GateTests(unittest.TestCase):
         (root / ".saber/rounds/gh-1/criteria.md").write_text(CRITERIA + "x\n")
         self.assertFalse(release_check(root)[0])
 
+    def test_verdict_notes_test_runner_config_changed_since_approval(self):
+        root = self.frozen()
+        self.assertEqual(run_gate(root)["notes"], [])
+        write(root, "conftest.py", "collect_ignore_glob = ['*']\n")
+        write(root, "pyproject.toml", "[tool.pytest.ini_options]\n")
+        v = run_gate(root)
+        self.assertEqual(len(v["notes"]), 1)
+        self.assertIn("conftest.py", v["notes"][0])
+        self.assertIn("pyproject.toml", v["notes"][0])
+        from saberlib.gate import format_verdict
+        self.assertIn("NOTE", format_verdict(v))
+
     def test_release_survives_commit_of_verified_code(self):
         from tests.helpers import git
         root = self.frozen()

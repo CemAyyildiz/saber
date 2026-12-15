@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .state import (
     SaberError, active_round, criteria_ids, load_config, next_index, round_dir,
-    saber_dir, sha256_file, valid_round_id, write_json,
+    runner_manifest, saber_dir, sha256_file, valid_round_id, write_json,
 )
 
 
@@ -18,6 +18,10 @@ def now() -> str:
 
 
 def init(root: Path, config: dict, force: bool = False) -> Path:
+    rid = active_round(root)
+    if rid is not None:
+        raise SaberError(f"round {rid} is open: the config changes only between rounds "
+                         "(the user may edit .saber/config.json by hand)")
     p = saber_dir(root) / "config.json"
     if p.exists() and not force:
         raise SaberError(".saber/config.json already exists (use --force to replace it)")
@@ -72,6 +76,7 @@ def approve(root: Path) -> str:
         raise SaberError(f"round {rid} is already approved")
     h = sha256_file(d / "criteria.md")
     snapshot_contract(root, d / "contract")
+    write_json(d / "runner.lock", runner_manifest(root))
     lock.write_text(h + "\n")
     return h
 
@@ -157,7 +162,9 @@ def status(root: Path) -> str:
     else:
         lines.append(f"last verdict: {v['result']} at {v['at']}")
         for c in v["checks"]:
-            lines.append(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}: {c['detail']}")
+            first = c["detail"].splitlines()[0] if c["detail"] else ""
+            lines.append(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}: {first}")
+        lines.extend(f"  NOTE {n}" for n in v.get("notes", []))
         from .gate import release_check
         ok, why = release_check(root)
         lines.append("release: open" if ok else f"release: closed ({why})")

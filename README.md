@@ -57,7 +57,8 @@ A `PreToolUse` hook checks every tool call while a round is open:
   Reading or searching anything else is refused. It has no
   shell, it writes only into its bundle folder, and only until the bundle is frozen. It is launched
   with the exact prompt `SABER round <id>`, so the Builder cannot slip code into it.
-- **Frozen means frozen.** No agent can write to `.saber/`. Only SABER's own commands change it,
+- **Frozen means frozen.** No agent can write to `.saber/`, and the config cannot be rewritten
+  while a round is open. Only SABER's own commands change it,
   and the two human steps (`approve`, `close`) run only when you type them.
 - **The release gate.** `git commit`, `git merge` and `gh pr merge` are refused until the last
   verdict is a pass and the criteria, the Oracle bundle and the code are exactly what that verdict
@@ -112,6 +113,10 @@ Commit it. It is the evidence of every round:
   slip past the pattern check. The hash checks still catch any change to criteria, bundle or code
   after a verdict, and the record shows what happened. A trust anchor outside your machine
   (a required GitHub Actions check) is the planned next step.
+- **Test-runner config is watched, not frozen.** The Oracle's tests run with your project's test
+  runner, whose config (`conftest.py`, `pyproject.toml`, `package.json`, `vitest.config.*`, …) the
+  Builder may need to change. SABER records those files at approval and every verdict lists any
+  that changed since, so you can check they do not skip the Oracle's tests.
 - **Good criteria matter.** The Oracle tests what the criteria say. If they miss a case, so do the
   tests.
 

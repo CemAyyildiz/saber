@@ -27,7 +27,9 @@ Write the bundle into `.saber/rounds/<id>/oracle/` with the Write tool:
   pytest or unittest, `*.test.ts` for vitest). Each file must run on its own: put any helpers
   inside it.
 - Every criterion gets at least one test, and every test carries its tag `#<id>/C<n>` in its name or
-  a comment beside it. A test may cover several criteria if it carries all their tags.
+  a comment beside it. A test may cover several criteria if it carries all their tags. Write each
+  tag out literally (`#<id>/C3`), never build it from a variable, a loop or a template string: the
+  freeze step searches the file's text for every tag.
 - Black-box only:
   - **Service** (`service` set): call HTTP at the URL in the environment variable `SABER_URL`,
     using only the standard library or what the contract documents. Never start the service.

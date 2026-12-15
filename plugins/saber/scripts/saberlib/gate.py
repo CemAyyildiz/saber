@@ -14,7 +14,7 @@ from .fingerprint import workspace_fingerprint
 from .rounds import check_criteria, last_verdict, now
 from .state import (
     SaberError, active_round, bundle_manifest, criteria_ids, load_config,
-    manifest_hash, next_index, round_dir, sha256_file, write_json,
+    manifest_hash, next_index, round_dir, runner_manifest, sha256_file, write_json,
 )
 
 TAIL = 4000
@@ -124,6 +124,18 @@ def _oracle_test(root, cfg: dict, bundle_dir) -> dict:
         _stop(proc)
 
 
+def _runner_notes(root, d) -> list:
+    lock = d / "runner.lock"
+    if not lock.exists():
+        return []
+    before, now_ = json.loads(lock.read_text()), runner_manifest(root)
+    changed = sorted(k for k in set(before) | set(now_) if before.get(k) != now_.get(k))
+    if not changed:
+        return []
+    return ["test runner config changed since approval: " + ", ".join(changed)
+            + " (check that it does not skip or hide the Oracle's tests)"]
+
+
 def run_gate(root) -> dict:
     rid = active_round(root)
     if rid is None:
@@ -159,6 +171,7 @@ def run_gate(root) -> dict:
     verdict = {
         "result": "pass" if all(c["ok"] for c in checks) else "fail",
         "checks": checks,
+        "notes": _runner_notes(root, d),
         "criteria_hash": criteria_hash,
         "bundle_hash": bundle_hash,
         "fingerprint": workspace_fingerprint(root),
@@ -200,4 +213,6 @@ def format_verdict(v: dict) -> str:
         lines.append(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}: {first}")
         if not c["ok"] and c["name"] in ("builder_test", "oracle_test"):
             lines.extend("      " + ln for ln in c["detail"].splitlines()[1:][-30:])
+    for n in v.get("notes", []):
+        lines.append(f"  NOTE {n}")
     return "\n".join(lines)

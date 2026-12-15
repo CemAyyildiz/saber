@@ -19,5 +19,6 @@ Report the result above to the user in one or two sentences. Do not run `approve
 not change anything under `.saber/`.
 
 If the criteria are now approved, continue with step 3 (Build): write the code and, for every
-criterion, at least one test of your own tagged `[#<id>/C<n>]`. When the project's tests pass, run
+criterion, at least one test of your own tagged `[#<id>/C<n>]`, written out literally (the gate
+searches the text). When the project's tests pass, run
 the `verify` skill. If the approval failed, say why and what the user can do.

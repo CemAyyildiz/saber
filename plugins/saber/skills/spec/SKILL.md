@@ -44,4 +44,5 @@ Request: $ARGUMENTS
    approval). Never start building before the user has run `/saber:approve`.
 
 After approval, build: write the code and, for every criterion, at least one test of your own
-tagged `[#<id>/C<n>]` in its name or a comment. Then run `/saber:verify`.
+tagged `[#<id>/C<n>]` in its name or a comment, written out literally (not built from a
+variable): the gate searches the text. Then run `/saber:verify`.

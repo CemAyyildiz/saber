@@ -15,6 +15,14 @@ CONFIG_DEFAULTS = {
     "service": None,
     "bundle_denylist": DEFAULT_DENYLIST,
 }
+# Files that change how a test runner collects or skips tests. A change after approval is not
+# refused (it can be legitimate) but every verdict reports it.
+RUNNER_CONFIG = [
+    "conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini", "package.json",
+    "jest.config.*", "vitest.config.*", "vite.config.*", ".mocharc*", "babel.config.*",
+    "tsconfig*.json", "karma.conf.*", "phpunit.xml*", "Cargo.toml", "go.mod", "pom.xml",
+    "build.gradle*",
+]
 _ROUND_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
 
@@ -108,6 +116,22 @@ def next_index(d: Path) -> int:
     d = Path(d)
     nums = [int(p.stem) for p in d.iterdir() if p.stem.isdigit()] if d.is_dir() else []
     return max(nums, default=0) + 1
+
+
+def runner_manifest(root: Path) -> dict:
+    """relpath -> sha256 of every test-runner config file outside .saber/."""
+    import fnmatch
+    ls = subprocess.run(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", ".", ":(exclude).saber"],
+        cwd=str(root), capture_output=True,
+    ).stdout
+    out = {}
+    for rel in sorted(r.decode() for r in ls.split(b"\0") if r):
+        name = rel.rsplit("/", 1)[-1]
+        p = Path(root) / rel
+        if any(fnmatch.fnmatch(name, g) for g in RUNNER_CONFIG) and p.is_file():
+            out[rel] = sha256_file(p)
+    return out
 
 
 def write_json(p: Path, data: dict) -> None:

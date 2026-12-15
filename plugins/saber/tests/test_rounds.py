@@ -31,6 +31,15 @@ class RoundTests(unittest.TestCase):
         rounds.init(root, {"builder_test": "false"}, force=True)
         self.assertEqual(state.load_config(root)["builder_test"], "false")
 
+    def test_init_refuses_while_a_round_is_open(self):
+        # Otherwise the Builder could swap oracle_test for `true` and pass the gate.
+        root = make_repo()
+        rounds.init(root, {"oracle_test": "pytest {bundle}"})
+        rounds.spec(root, "gh-1", *drafts(root))
+        with self.assertRaisesRegex(state.SaberError, "round gh-1 is open"):
+            rounds.init(root, {"oracle_test": "true"}, force=True)
+        self.assertEqual(state.load_config(root)["oracle_test"], "pytest {bundle}")
+
     def test_spec_creates_round_and_active(self):
         root = make_repo()
         issue, crit = drafts(root)

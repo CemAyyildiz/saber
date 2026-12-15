@@ -42,7 +42,8 @@ approve your own work: the Oracle and the gate do that.
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" gate
    ```
 
-6. Report the verdict check by check.
+6. Report the verdict check by check, and repeat every `NOTE` line to the user word for word: a
+   note says the test runner's config changed after approval, which the user should look at.
    - **PASS**: commit and merge are open for exactly this state of the code. Any later change closes
      them again until the next verify. Tell the user they can close the round with
      `/saber:close done` after merging.
