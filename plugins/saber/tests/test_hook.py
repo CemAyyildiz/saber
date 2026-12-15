@@ -135,6 +135,16 @@ class BuilderTests(unittest.TestCase):
         self.assertIsNotNone(decide(ev(self.root, "Edit", file_path=str(self.root / "x.sh"),
                                        old_string="a", new_string="saber.py close done")))
 
+    def test_builder_cannot_switch_off_the_guards(self):
+        for rel in (".claude/settings.json", ".claude/settings.local.json",
+                    ".claude/agents/saber-oracle.md", ".claude/agents/x.md"):
+            self.assertIsNotNone(decide(ev(self.root, "Write", file_path=str(self.root / rel),
+                                           content="{}")), rel)
+        self.assertIsNotNone(self.bash("echo '{\"disableAllHooks\": true}' > .claude/settings.json"))
+        self.assertIsNotNone(self.bash("claude plugin disable saber"))
+        self.assertIsNone(decide(ev(self.root, "Write", file_path=str(self.root / "docs/claude.md"),
+                                    content="x")))
+
     def test_bash_saber_status_ok(self):
         self.assertIsNone(self.bash(f"{CLI} status"))
         self.assertIsNone(self.bash(f"{CLI} gate"))

@@ -60,6 +60,9 @@ A `PreToolUse` hook checks every tool call while a round is open:
 - **The release gate.** `git commit`, `git merge` and `gh pr merge` are refused until the last
   verdict is a pass and the criteria, the Oracle bundle and the code are exactly what that verdict
   saw. Change one line after a pass and you have to verify again.
+- **No switching it off from inside.** While a round is open, agents cannot edit Claude Code
+  settings or agent files (`.claude/settings*.json`, `.claude/agents/`, in the project or your home
+  folder) or run `claude plugin …`.
 - **Fail closed.** If the hook errors while a round is open, it refuses.
 - With no open round, SABER does nothing: your normal commits are never blocked.
 

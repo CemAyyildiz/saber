@@ -23,7 +23,17 @@ BASH_ALLOWED = re.compile(
 MENTIONS_SABER = re.compile(r"\.saber\b|saber\.py")
 GATED = [re.compile(r"\bgit\b.*\b(commit|merge)\b", re.S), re.compile(r"\bgh\s+pr\s+merge\b")]
 HUMAN_ONLY = re.compile(r"saber\.py[\"']?\s+(approve|close)\b")
+TAMPER = re.compile(r"\.claude/(settings[\w.]*\.json|agents\b)|disableAllHooks|\bclaude\s+plugins?\b")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def _guards_config(p: Path, root: Path) -> bool:
+    """Files that could switch the SABER hook off or replace its Oracle."""
+    for base in (root, Path.home()):
+        cdir = (base / ".claude").resolve()
+        if _inside(p, cdir / "agents") or (p.parent == cdir and p.name.startswith("settings")):
+            return True
+    return False
 ORACLE_TOOLS = ("Read", "Glob", "Grep", "Write")
 
 
@@ -92,6 +102,8 @@ def _new_text(ti: dict) -> str:
 
 
 def _bash(command: str, root: Path, cwd: str) -> str | None:
+    if TAMPER.search(command):
+        return "Claude settings, agents and plugins stay unchanged while a SABER round is open"
     if MENTIONS_SABER.search(command):
         m = BASH_ALLOWED.match(command)
         if not m:
@@ -116,6 +128,8 @@ def _builder(event: dict, root: Path, rid: str) -> str | None:
         target = ti.get("file_path") or ti.get("notebook_path") or ""
         if target and _inside(_path(root, cwd, target), saber_dir(root)):
             return ".saber/ is written only by the SABER plugin's own commands"
+        if target and _guards_config(_path(root, cwd, target), root):
+            return "Claude settings and agents stay unchanged while a SABER round is open"
         if HUMAN_ONLY.search(_new_text(ti)):
             return "approve and close are the user's steps (/saber:approve, /saber:close)"
         return None
