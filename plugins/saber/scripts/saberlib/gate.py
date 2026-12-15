@@ -7,6 +7,7 @@ import signal
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .fingerprint import workspace_fingerprint
@@ -58,20 +59,24 @@ def _builder_coverage(root, rid: str, wanted: list) -> dict:
     return _check("builder_coverage", True, "every criterion has a Builder test")
 
 
+def _answers(url: str, timeout: float = 2) -> bool:
+    """True when anything answers at url with a status below 500."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status < 500
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
 def _wait_ready(url: str, proc) -> bool:
     deadline = time.time() + SERVICE_WAIT
     while time.time() < deadline:
         if proc.poll() is not None:
             return False
-        try:
-            with urllib.request.urlopen(url, timeout=2) as r:
-                if r.status < 500:
-                    return True
-        except urllib.error.HTTPError as e:
-            if e.code < 500:
-                return True
-        except (urllib.error.URLError, OSError):
-            pass
+        if _answers(url):
+            return True
         time.sleep(0.3)
     return False
 
@@ -98,7 +103,15 @@ def _oracle_test(root, cfg: dict, bundle_dir) -> dict:
     if not service:
         ok, detail = _run(cmd, root)
         return _check("oracle_test", ok, detail)
+    if _answers(service["url"], timeout=1):
+        # Testing a server we did not start would judge someone else's code.
+        return _check("oracle_test", False,
+                      f"something already answers at {service['url']}: stop it, or point "
+                      "service.url in .saber/config.json at a free port")
     env = dict(os.environ, SABER_URL=service["url"])
+    port = urllib.parse.urlparse(service["url"]).port
+    if port:
+        env["PORT"] = str(port)
     proc = subprocess.Popen(service["start"], shell=True, cwd=str(root), env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             start_new_session=True)

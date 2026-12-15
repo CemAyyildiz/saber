@@ -27,6 +27,31 @@ ORACLE_TEST = (
 )
 
 
+SERVICE_TEST = (
+    "import os, unittest, urllib.request\n\n"
+    "class S(unittest.TestCase):\n"
+    "    def test_up(self):  # #gh-1/C1 #gh-1/C2\n"
+    "        with urllib.request.urlopen(os.environ['SABER_URL']) as r:\n"
+    "            self.assertEqual(r.status, 200)\n"
+)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_port(port):
+    import time
+    for _ in range(100):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                return
+        time.sleep(0.05)
+    raise RuntimeError("port never opened")
+
+
 def project(config_extra=None):
     root = make_repo()
     write(root, "calc.py", "def add(a, b):\n    return a + b\n")
@@ -191,6 +216,35 @@ class GateTests(unittest.TestCase):
         run_gate(root)
         rounds.close(root, "done", "shipped")
         self.assertIsNone(state.active_round(root))
+
+    def test_gate_refuses_when_url_is_already_served(self):
+        import subprocess
+        port = free_port()
+        other = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            wait_port(port)
+            root = project({"service": {"start": f"{PY} -m http.server {port} --bind 127.0.0.1",
+                                        "url": f"http://127.0.0.1:{port}/"}})
+            bundle(root, text=SERVICE_TEST)
+            freeze(root)
+            v = run_gate(root)
+            check = {c["name"]: c for c in v["checks"]}["oracle_test"]
+            self.assertFalse(check["ok"])
+            self.assertIn("already answers", check["detail"])
+        finally:
+            other.kill()
+            other.wait()
+
+    def test_service_gets_port_from_url(self):
+        port = free_port()
+        root = project({"service": {
+            "start": f"{PY} -c \"import os, http.server as h; "
+                     f"h.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), h.SimpleHTTPRequestHandler).serve_forever()\"",
+            "url": f"http://127.0.0.1:{port}/"}})
+        bundle(root, text=SERVICE_TEST)
+        freeze(root)
+        self.assertEqual(run_gate(root)["result"], "pass")
 
     def test_gate_with_service(self):
         with socket.socket() as s:
