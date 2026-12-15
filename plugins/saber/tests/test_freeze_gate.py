@@ -52,8 +52,10 @@ def wait_port(port):
     raise RuntimeError("port never opened")
 
 
-def project(config_extra=None):
+def project(config_extra=None, files=None):
     root = make_repo()
+    for rel, text in (files or {}).items():
+        write(root, rel, text)
     write(root, "calc.py", "def add(a, b):\n    return a + b\n")
     write(root, "app_tests/test_calc.py", BUILDER_TEST)
     cfg = {

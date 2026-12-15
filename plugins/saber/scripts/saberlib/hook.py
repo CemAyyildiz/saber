@@ -4,7 +4,6 @@ A false deny is acceptable, a false allow is not. With no open round every call 
 """
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import re
@@ -34,7 +33,8 @@ def _guards_config(p: Path, root: Path) -> bool:
         if _inside(p, cdir / "agents") or (p.parent == cdir and p.name.startswith("settings")):
             return True
     return False
-ORACLE_TOOLS = ("Read", "Glob", "Grep", "Write")
+# Read/Glob/Grep/Write are path-checked; the rest only report back and touch no files.
+ORACLE_TOOLS = ("Read", "Glob", "Grep", "Write", "SubagentHandback", "TodoWrite")
 
 
 def _path(root: Path, cwd: str, p) -> Path:
@@ -49,46 +49,37 @@ def _inside(p: Path, base: Path) -> bool:
     return p == base or base in p.parents
 
 
-def _contract_match(root: Path, p: Path, cfg: dict) -> bool:
-    if not _inside(p, root) or p == root:
-        return False
-    rel = p.relative_to(root.resolve()).as_posix()
-    return any(fnmatch.fnmatch(rel, g) for g in cfg.get("contract") or [])
-
-
 def _oracle(event: dict, root: Path, rid: str) -> str | None:
+    """The Oracle sees only its round folder: issue, criteria, the contract snapshot taken at
+    approval, and its own bundle, plus .saber/config.json for the test command."""
     tool = event.get("tool_name")
     ti = event.get("tool_input") or {}
     cwd = event.get("cwd") or str(root)
     d = round_dir(root, rid).resolve()
-    cfg = load_config(root)
+    load_config(root)  # a broken config while a round is open fails closed
     if tool not in ORACLE_TOOLS:
-        return f"the Oracle may only use {', '.join(ORACLE_TOOLS)}"
+        return f"the Oracle may only use {', '.join(ORACLE_TOOLS[:4])}"
     if tool == "Read":
         p = _path(root, cwd, ti.get("file_path", ""))
-        ok = (p in (d / "issue.md", d / "criteria.md", (saber_dir(root) / "config.json").resolve())
-              or _inside(p, d / "oracle") or _contract_match(root, p, cfg))
-        return None if ok else "the Oracle is blind: it reads only the criteria, the issue and the contract"
-    for key in ("pattern", "glob"):
-        v = str(ti.get(key) or "")
-        if (tool == "Glob" or key == "glob") and (".." in v or v.startswith(("/", "~"))):
-            return "the Oracle may not search outside the repository"
-    if tool == "Glob":
-        # Glob returns file names only; contents stay behind Read and Grep.
-        p = _path(root, cwd, ti.get("path") or cwd)
-        return None if _inside(p, root) else "the Oracle may not list outside the repository"
-    if tool == "Grep":
+        ok = p == (saber_dir(root) / "config.json").resolve() or (
+            _inside(p, d) and not _inside(p, d / "rejected") and not _inside(p, d / "verdicts"))
+        return None if ok else ("the Oracle is blind: it reads only the issue, the criteria and "
+                                "the contract snapshot in its round folder")
+    if tool in ("Glob", "Grep"):
+        for key in ("pattern", "glob"):
+            v = str(ti.get(key) or "")
+            if (tool == "Glob" or key == "glob") and (".." in v or v.startswith(("/", "~"))):
+                return "the Oracle may not search outside its round folder"
         if not ti.get("path"):
-            return "the Oracle must give Grep a path inside its round or a contract file"
+            return f"the Oracle must give {tool} a path inside .saber/rounds/{rid}/"
         p = _path(root, cwd, ti["path"])
-        if _inside(p, d) or (p.is_file() and _contract_match(root, p, cfg)):
-            return None
-        return "the Oracle may not search outside its round and the contract"
-    p = _path(root, cwd, ti.get("file_path", ""))
-    if not _inside(p, d / "oracle") or p == (d / "oracle").resolve():
-        return "the Oracle writes only inside its bundle folder"
-    if (d / "oracle.lock").exists():
-        return "the Oracle bundle is frozen"
+        return None if _inside(p, d) else "the Oracle may not search outside its round folder"
+    if tool == "Write":
+        p = _path(root, cwd, ti.get("file_path", ""))
+        if not _inside(p, d / "oracle") or p == (d / "oracle").resolve():
+            return "the Oracle writes only inside its bundle folder"
+        if (d / "oracle.lock").exists():
+            return "the Oracle bundle is frozen"
     return None
 
 

@@ -51,8 +51,10 @@ round that should not go on.
 
 A `PreToolUse` hook checks every tool call while a round is open:
 
-- **The Oracle is blind.** It can read the round's criteria and issue, `.saber/config.json`, and the
-  files matching your `contract` globs. Reading or searching anything else is refused. It has no
+- **The Oracle is blind.** When you approve the criteria, SABER copies the files matching your
+  `contract` globs into the round. The Oracle reads only that copy, the criteria, the issue and
+  `.saber/config.json`, so later edits by the Builder to the README or API spec cannot steer it.
+  Reading or searching anything else is refused. It has no
   shell, it writes only into its bundle folder, and only until the bundle is frozen. It is launched
   with the exact prompt `SABER round <id>`, so the Builder cannot slip code into it.
 - **Frozen means frozen.** No agent can write to `.saber/`. Only SABER's own commands change it,
@@ -81,8 +83,9 @@ A `PreToolUse` hook checks every tool call while a round is open:
 - `builder_test`: your project's own test command.
 - `oracle_test`: runs the Oracle's bundle; `{bundle}` becomes its absolute path.
 - `contract`: what the Oracle may read. Keep implementation and tests out of it.
-- `service` (optional): for HTTP services. The gate starts it, waits for it to answer, runs the
-  Oracle's tests with `SABER_URL` set, and stops it.
+- `service` (optional): for HTTP services. The gate checks that nothing already answers at `url`,
+  starts the service with `PORT` set to the URL's port, waits for it to answer, runs the Oracle's
+  tests with `SABER_URL` set, and stops it.
 
 ## The record: `.saber/`
 
@@ -93,6 +96,7 @@ Commit it. It is the evidence of every round:
 .saber/rounds/<id>/issue.md          the request
 .saber/rounds/<id>/criteria.md       the approved criteria
 .saber/rounds/<id>/criteria.lock     their hash at approval
+.saber/rounds/<id>/contract/         the contract files as they were at approval
 .saber/rounds/<id>/oracle/           the Oracle's frozen tests
 .saber/rounds/<id>/oracle.lock       the bundle's manifest at freeze
 .saber/rounds/<id>/rejected/<n>/     bundles the freeze step refused

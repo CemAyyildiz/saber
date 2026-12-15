@@ -83,6 +83,20 @@ class RoundTests(unittest.TestCase):
         with self.assertRaises(state.SaberError):
             rounds.approve(root)
 
+    def test_approve_snapshots_contract(self):
+        root = make_repo()
+        write(root, "openapi.yaml", "openapi: 3.0.0\n")
+        write(root, "docs/api.md", "api\n")
+        write(root, "src/impl.py", "secret = 1\n")
+        rounds.init(root, {"contract": ["openapi.yaml", "docs/*", "missing.md"]})
+        d = rounds.spec(root, "gh-1", *drafts(root))
+        rounds.approve(root)
+        self.assertEqual((d / "contract/openapi.yaml").read_text(), "openapi: 3.0.0\n")
+        self.assertTrue((d / "contract/docs/api.md").exists())
+        self.assertFalse((d / "contract/src").exists())
+        write(root, "openapi.yaml", "changed by the Builder\n")
+        self.assertEqual((d / "contract/openapi.yaml").read_text(), "openapi: 3.0.0\n")
+
     def test_approve_without_round(self):
         with self.assertRaises(state.SaberError):
             rounds.approve(make_repo())

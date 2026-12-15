@@ -42,12 +42,23 @@ class NoRoundTests(unittest.TestCase):
 
 class OracleTests(unittest.TestCase):
     def setUp(self):
-        self.root = project({"contract": ["docs/*", "openapi.yaml"]})
-        write(self.root, "docs/api.md", "add(a, b)\n")
-        write(self.root, "openapi.yaml", "openapi: 3.0.0\n")
+        self.root = project({"contract": ["docs/*", "openapi.yaml"]},
+                            files={"docs/api.md": "add(a, b)\n", "openapi.yaml": "openapi: 3.0.0\n"})
 
     def read(self, path):
         return decide(ev(self.root, "Read", ORACLE, file_path=str(path)))
+
+    def test_oracle_reads_contract_snapshot_ok(self):
+        self.assertIsNone(self.read(rd(self.root, "contract/docs/api.md")))
+        self.assertIsNone(self.read(rd(self.root, "contract/openapi.yaml")))
+
+    def test_oracle_reads_live_contract_denied(self):
+        # The Builder can edit the live files; the Oracle sees only what the user approved.
+        self.assertIsNotNone(self.read(self.root / "docs/api.md"))
+
+    def test_oracle_may_hand_back(self):
+        self.assertIsNone(decide(ev(self.root, "SubagentHandback", ORACLE, message="done")))
+        self.assertIsNone(decide(ev(self.root, "TodoWrite", ORACLE, todos=[])))
 
     def test_oracle_reads_criteria_ok(self):
         self.assertIsNone(self.read(rd(self.root, "criteria.md")))
@@ -66,10 +77,6 @@ class OracleTests(unittest.TestCase):
         link.symlink_to(self.root / "calc.py")
         self.assertIsNotNone(self.read(link))
 
-    def test_oracle_reads_contract_ok(self):
-        self.assertIsNone(self.read(self.root / "docs/api.md"))
-        self.assertIsNone(self.read(self.root / "openapi.yaml"))
-
     def test_oracle_grep_without_path_denied(self):
         self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ")))
         self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ",
@@ -77,18 +84,15 @@ class OracleTests(unittest.TestCase):
         self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ",
                                        path=str(self.root / "calc.py"))))
 
-    def test_oracle_grep_in_round_and_contract_ok(self):
+    def test_oracle_search_in_round_ok(self):
         self.assertIsNone(decide(ev(self.root, "Grep", ORACLE, pattern="C1", path=rd(self.root))))
-        self.assertIsNone(decide(ev(self.root, "Grep", ORACLE, pattern="add",
-                                    path=str(self.root / "docs/api.md"))))
+        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="**/*", path=rd(self.root))))
 
-    def test_oracle_glob_lists_names_inside_repo(self):
-        # Glob shows file names only, so the Oracle may list the repo to find contract files.
-        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="docs/*")))
-        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path=str(self.root))))
+    def test_oracle_glob_outside_round_denied(self):
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="**/*.py")))
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path=str(self.root))))
         self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="../../*",
                                        path=rd(self.root))))
-        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path="/etc")))
 
     def test_oracle_write_in_bundle_ok(self):
         self.assertIsNone(decide(ev(self.root, "Write", ORACLE,

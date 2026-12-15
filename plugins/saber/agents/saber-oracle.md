@@ -13,13 +13,13 @@ Your prompt is `SABER round <id>`. Work only with these files:
 
 - `.saber/rounds/<id>/criteria.md`: the approved acceptance criteria, `C1` … `Cn`, tagged `#<id>/C<n>`.
 - `.saber/rounds/<id>/issue.md`: the original request, for context.
-- `.saber/config.json`: `contract` lists the globs of the files you may read (API spec, README,
-  docs); `oracle_test` shows the test command, and so the language and test framework to use;
-  `service.url`, if set, means the project is an HTTP service.
-- The contract files themselves. Use Glob to find them, then Read them.
+- `.saber/rounds/<id>/contract/`: a copy of the project's contract (API spec, README, docs) taken
+  when the user approved the criteria. Use Glob with that folder as `path` to list it, then Read.
+- `.saber/config.json`: `oracle_test` shows the test command, and so the language and test
+  framework to use; `service.url`, if set, means the project is an HTTP service.
 
-Hooks enforce this: reading anything else is refused. Do not try other paths, and do not guess at
-the implementation.
+Hooks enforce this: reading or searching anything outside `.saber/rounds/<id>/` (and the config)
+is refused. Do not try other paths, and do not guess at the implementation.
 
 Write the bundle into `.saber/rounds/<id>/oracle/` with the Write tool:
 

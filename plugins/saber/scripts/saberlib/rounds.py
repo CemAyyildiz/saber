@@ -1,7 +1,9 @@
 """Round lifecycle: init, spec, approve, check_criteria, close, status."""
 from __future__ import annotations
 
+import fnmatch
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -69,8 +71,36 @@ def approve(root: Path) -> str:
     if lock.exists():
         raise SaberError(f"round {rid} is already approved")
     h = sha256_file(d / "criteria.md")
+    snapshot_contract(root, d / "contract")
     lock.write_text(h + "\n")
     return h
+
+
+SNAPSHOT_FILE_MAX = 1_000_000
+SNAPSHOT_TOTAL_MAX = 20_000_000
+
+
+def snapshot_contract(root: Path, dest: Path) -> list:
+    """Copy the files matching config.contract into dest, so the Oracle reads what was approved."""
+    globs = load_config(root).get("contract") or []
+    ls = subprocess.run(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", ".", ":(exclude).saber"],
+        cwd=str(root), capture_output=True,
+    ).stdout
+    copied, total = [], 0
+    for rel in sorted(r.decode() for r in ls.split(b"\0") if r):
+        src = root / rel
+        if not any(fnmatch.fnmatch(rel, g) for g in globs) or not src.is_file() or src.is_symlink():
+            continue
+        size = src.stat().st_size
+        if size > SNAPSHOT_FILE_MAX or total + size > SNAPSHOT_TOTAL_MAX:
+            continue
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(src.read_bytes())
+        copied.append(rel)
+        total += size
+    return copied
 
 
 def check_criteria(root: Path) -> str:
