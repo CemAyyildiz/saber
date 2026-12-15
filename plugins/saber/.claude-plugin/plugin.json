@@ -1,6 +1,6 @@
 {
   "name": "saber",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Spec, Approve, Build, Examine, Release: the agent that writes the code never approves it. A blind Oracle writes black-box tests from frozen criteria, and hooks keep commit and merge closed until both test sets pass.",
   "author": {
     "name": "CemAyyildiz"
