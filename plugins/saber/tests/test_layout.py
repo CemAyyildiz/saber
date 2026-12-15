@@ -45,7 +45,11 @@ class LayoutTests(unittest.TestCase):
     def test_human_steps_are_user_only(self):
         for name in ("approve", "close"):
             text = (PLUGIN / "skills" / name / "SKILL.md").read_text()
-            self.assertEqual(frontmatter(text).get("disable-model-invocation"), "true")
+            fm = frontmatter(text)
+            self.assertEqual(fm.get("disable-model-invocation"), "true")
+            # `!` lines only run when the skill grants their command, and the grant stays narrow.
+            self.assertEqual(fm.get("allowed-tools"),
+                             f"Bash(python3 *saber.py* {name}*), Bash(python3 *saber.py* status*)")
             self.assertIn(f'!`python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/saber.py" {name}', text)
 
     def test_skill_cli_calls_pass_the_hook(self):

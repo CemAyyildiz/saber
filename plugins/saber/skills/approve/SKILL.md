@@ -2,6 +2,7 @@
 name: approve
 description: SABER step 2 (Approve) - the user freezes the open round's acceptance criteria. Only the user can run this.
 disable-model-invocation: true
+allowed-tools: Bash(python3 *saber.py* approve*), Bash(python3 *saber.py* status*)
 ---
 
 # SABER Approve

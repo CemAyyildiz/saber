@@ -2,6 +2,7 @@
 name: close
 description: End the open SABER round - "done" after a passing verdict, or "abandon <reason>". Only the user can run this.
 disable-model-invocation: true
+allowed-tools: Bash(python3 *saber.py* close*), Bash(python3 *saber.py* status*)
 argument-hint: done | abandon <reason>
 ---
 
