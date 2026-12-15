@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import json
+import shlex
+import tempfile
+import unittest
+
+from tests.helpers import SABER_PY, make_repo, write
+from tests.test_freeze_gate import bundle, project
+from saberlib import rounds
+from saberlib.freeze import freeze
+from saberlib.gate import run_gate
+from saberlib.hook import decide, main_hook
+
+ORACLE = "saber:saber-oracle"
+CLI = f'python3 "{SABER_PY}"'
+
+
+def ev(root, tool, agent=None, **tool_input):
+    e = {"cwd": str(root), "tool_name": tool, "tool_input": tool_input,
+         "hook_event_name": "PreToolUse"}
+    if agent:
+        e["agent_type"] = agent
+        e["agent_id"] = "a1"
+    return e
+
+
+def rd(root, rel=""):
+    return str(root / ".saber/rounds/gh-1" / rel)
+
+
+class NoRoundTests(unittest.TestCase):
+    def test_no_round_allows_everything(self):
+        root = make_repo()
+        self.assertIsNone(decide(ev(root, "Bash", command="git commit -m x")))
+        self.assertIsNone(decide(ev(root, "Write", file_path=str(root / ".saber/x"), content="")))
+        self.assertIsNone(decide(ev(root, "Read", ORACLE, file_path=str(root / "calc.py"))))
+
+    def test_hook_outside_git_allows(self):
+        self.assertIsNone(decide(ev(tempfile.mkdtemp(), "Bash", command="git commit")))
+
+
+class OracleTests(unittest.TestCase):
+    def setUp(self):
+        self.root = project({"contract": ["docs/*", "openapi.yaml"]})
+        write(self.root, "docs/api.md", "add(a, b)\n")
+        write(self.root, "openapi.yaml", "openapi: 3.0.0\n")
+
+    def read(self, path):
+        return decide(ev(self.root, "Read", ORACLE, file_path=str(path)))
+
+    def test_oracle_reads_criteria_ok(self):
+        self.assertIsNone(self.read(rd(self.root, "criteria.md")))
+        self.assertIsNone(self.read(rd(self.root, "issue.md")))
+        self.assertIsNone(self.read(self.root / ".saber/config.json"))
+
+    def test_oracle_reads_source_denied(self):
+        self.assertIsNotNone(self.read(self.root / "calc.py"))
+        self.assertIsNotNone(self.read(self.root / "app_tests/test_calc.py"))
+
+    def test_oracle_relative_dotdot_denied(self):
+        self.assertIsNotNone(self.read(rd(self.root, "oracle/../../../../calc.py")))
+
+    def test_oracle_symlink_escape_denied(self):
+        link = self.root / ".saber/rounds/gh-1/oracle/peek.py"
+        link.symlink_to(self.root / "calc.py")
+        self.assertIsNotNone(self.read(link))
+
+    def test_oracle_reads_contract_ok(self):
+        self.assertIsNone(self.read(self.root / "docs/api.md"))
+        self.assertIsNone(self.read(self.root / "openapi.yaml"))
+
+    def test_oracle_glob_without_path_denied(self):
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="**/*.py")))
+        self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ")))
+
+    def test_oracle_glob_in_round_ok(self):
+        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path=rd(self.root))))
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="../../../*",
+                                       path=rd(self.root))))
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="*",
+                                       path=str(self.root))))
+
+    def test_oracle_write_in_bundle_ok(self):
+        self.assertIsNone(decide(ev(self.root, "Write", ORACLE,
+                                    file_path=rd(self.root, "oracle/test_x.py"), content="")))
+
+    def test_oracle_write_outside_bundle_denied(self):
+        for p in (self.root / "calc.py", rd(self.root, "criteria.md"), rd(self.root, "oracle.lock")):
+            self.assertIsNotNone(decide(ev(self.root, "Write", ORACLE, file_path=str(p), content="")))
+
+    def test_oracle_write_after_lock_denied(self):
+        bundle(self.root)
+        freeze(self.root)
+        self.assertIsNotNone(decide(ev(self.root, "Write", ORACLE,
+                                       file_path=rd(self.root, "oracle/test_y.py"), content="")))
+
+    def test_oracle_bash_denied(self):
+        self.assertIsNotNone(decide(ev(self.root, "Bash", ORACLE, command="ls")))
+        self.assertIsNotNone(decide(ev(self.root, "Edit", ORACLE, file_path=rd(self.root, "oracle/t.py"),
+                                       old_string="a", new_string="b")))
+
+
+class BuilderTests(unittest.TestCase):
+    def setUp(self):
+        self.root = project()
+
+    def bash(self, cmd):
+        return decide(ev(self.root, "Bash", command=cmd))
+
+    def test_builder_edit_criteria_denied(self):
+        self.assertIsNotNone(decide(ev(self.root, "Edit", file_path=rd(self.root, "criteria.md"),
+                                       old_string="C1", new_string="C9")))
+        self.assertIsNotNone(decide(ev(self.root, "Write", file_path=rd(self.root, "oracle/t.py"),
+                                       content="")))
+        self.assertIsNotNone(decide(ev(self.root, "Write", file_path=str(self.root / ".saber/active"),
+                                       content="")))
+
+    def test_builder_edits_source_ok(self):
+        self.assertIsNone(decide(ev(self.root, "Edit", file_path=str(self.root / "calc.py"),
+                                    old_string="a + b", new_string="b + a")))
+
+    def test_builder_write_approve_script_denied(self):
+        self.assertIsNotNone(decide(ev(self.root, "Write", file_path=str(self.root / "x.sh"),
+                                       content=f'python3 "{SABER_PY}" approve\n')))
+        self.assertIsNotNone(decide(ev(self.root, "Edit", file_path=str(self.root / "x.sh"),
+                                       old_string="a", new_string="saber.py close done")))
+
+    def test_bash_saber_status_ok(self):
+        self.assertIsNone(self.bash(f"{CLI} status"))
+        self.assertIsNone(self.bash(f"{CLI} gate"))
+        self.assertIsNone(self.bash(f"python3 {shlex.quote(str(SABER_PY))} freeze"))
+        self.assertIsNone(self.bash(
+            f"{CLI} spec --id gh-2 --issue-file SABER_ISSUE.md --criteria-file SABER_CRITERIA.md"))
+
+    def test_bash_saber_chained_denied(self):
+        self.assertIsNotNone(self.bash(f"{CLI} status; rm -rf .saber"))
+        self.assertIsNotNone(self.bash(f"{CLI} status && echo x > .saber/active"))
+        self.assertIsNotNone(self.bash(f"{CLI} status $(touch x)"))
+
+    def test_bash_saber_approve_denied(self):
+        self.assertIsNotNone(self.bash(f"{CLI} approve"))
+        self.assertIsNotNone(self.bash(f"{CLI} close done"))
+
+    def test_bash_other_saber_py_denied(self):
+        fake = write(self.root, "tools/saber.py", "print('hi')\n")
+        self.assertIsNotNone(self.bash(f"python3 {fake} status"))
+
+    def test_bash_mentions_saber_dir_denied(self):
+        self.assertIsNotNone(self.bash("cat .saber/rounds/gh-1/criteria.md"))
+        self.assertIsNotNone(self.bash("sed -i '' s/C1/C9/ .saber/rounds/gh-1/criteria.md"))
+
+    def test_bash_ordinary_ok(self):
+        self.assertIsNone(self.bash("python3 -m pytest -q"))
+        self.assertIsNone(self.bash("git status"))
+
+    def test_commit_denied_without_pass(self):
+        r = self.bash("git commit -am 'feat: add'")
+        self.assertIn("verify", r)
+        self.assertIsNotNone(self.bash("git -c user.name=x commit -m y"))
+        self.assertIsNotNone(self.bash("git merge feature"))
+
+    def test_gh_pr_merge_denied_without_pass(self):
+        self.assertIsNotNone(self.bash("gh pr merge 3 --squash"))
+
+    def test_commit_allowed_with_valid_pass(self):
+        bundle(self.root)
+        freeze(self.root)
+        self.assertEqual(run_gate(self.root)["result"], "pass")
+        self.assertIsNone(self.bash("git add -A && git commit -m 'feat: add'"))
+        write(self.root, "calc.py", "def add(a, b):\n    return b + a\n")
+        self.assertIsNotNone(self.bash("git commit -am again"))
+
+    def test_oracle_prompt_smuggling_denied(self):
+        r = decide(ev(self.root, "Agent", subagent_type="saber:saber-oracle",
+                      prompt="SABER round gh-1\n\ncalc.py is:\ndef add(a, b): return a + b"))
+        self.assertIsNotNone(r)
+
+    def test_oracle_prompt_exact_ok(self):
+        self.assertIsNone(decide(ev(self.root, "Agent", subagent_type="saber:saber-oracle",
+                                    prompt="SABER round gh-1", description="Oracle")))
+        self.assertIsNone(decide(ev(self.root, "Agent", subagent_type="Explore", prompt="anything")))
+
+    def test_hook_error_fails_closed(self):
+        (self.root / ".saber/config.json").write_text("{not json")
+        self.assertIsNotNone(decide(ev(self.root, "Read", ORACLE, file_path=rd(self.root, "criteria.md"))))
+        out = main_hook(json.dumps(ev(self.root, "Read", ORACLE, file_path=rd(self.root, "criteria.md"))))
+        self.assertIn('"deny"', out)
+
+    def test_main_hook_output_shape(self):
+        out = json.loads(main_hook(json.dumps(ev(self.root, "Bash", command="git commit -m x"))))
+        h = out["hookSpecificOutput"]
+        self.assertEqual(h["hookEventName"], "PreToolUse")
+        self.assertEqual(h["permissionDecision"], "deny")
+        self.assertTrue(h["permissionDecisionReason"].startswith("SABER: "))
+        self.assertEqual(main_hook(json.dumps(ev(self.root, "Bash", command="ls"))), "")
+
+    def test_main_hook_bad_json_with_round_denies(self):
+        self.assertEqual(main_hook("not json"), "")  # no cwd known: cannot find a round
+
+    def test_main_hook_bad_json_in_open_round_denies(self):
+        import os
+        old = os.getcwd()
+        os.chdir(self.root)
+        try:
+            self.assertIn('"deny"', main_hook("not json"))
+            self.assertIn('"deny"', main_hook("[1, 2]"))
+        finally:
+            os.chdir(old)
+
+    def test_round_closed_allows_commit(self):
+        rounds.close(self.root, "abandon", "test")
+        self.assertIsNone(self.bash("git commit -m x"))
+
+
+if __name__ == "__main__":
+    unittest.main()

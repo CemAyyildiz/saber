@@ -1,0 +1,16 @@
+{
+  "description": "SABER guards: the Oracle stays blind, .saber/ is written only by SABER's own commands, and commit/merge wait for a passing verdict while a round is open.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/saber.py\" hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
