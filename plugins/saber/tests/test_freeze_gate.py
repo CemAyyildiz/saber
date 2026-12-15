@@ -174,6 +174,16 @@ class GateTests(unittest.TestCase):
         (root / ".saber/rounds/gh-1/criteria.md").write_text(CRITERIA + "x\n")
         self.assertFalse(release_check(root)[0])
 
+    def test_release_survives_commit_of_verified_code(self):
+        from tests.helpers import git
+        root = self.frozen()
+        run_gate(root)
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "feat: add")
+        self.assertEqual(release_check(root), (True, "ok"))
+        rounds.close(root, "done", "merged")
+        self.assertIsNone(state.active_round(root))
+
     def test_close_done_requires_release(self):
         root = self.frozen()
         with self.assertRaises(state.SaberError):

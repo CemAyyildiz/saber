@@ -85,6 +85,22 @@ class FingerprintTests(unittest.TestCase):
         write(root, "README.md", "changed\n")
         self.assertNotEqual(a, workspace_fingerprint(root))
 
+    def test_fingerprint_is_about_content_not_commits(self):
+        root = make_repo()
+        write(root, "src/new.py", "x = 1\n")
+        a = workspace_fingerprint(root)
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "c")
+        self.assertEqual(a, workspace_fingerprint(root))
+        self.assertEqual(git(root, "status", "--porcelain"), "")  # the real index is untouched
+
+    def test_fingerprint_ignores_gitignored_files(self):
+        root = make_repo()
+        write(root, ".gitignore", "build/\n")
+        a = workspace_fingerprint(root)
+        write(root, "build/out.bin", "x")
+        self.assertEqual(a, workspace_fingerprint(root))
+
     def test_fingerprint_without_head(self):
         root = make_repo(commit=False)
         a = workspace_fingerprint(root)
