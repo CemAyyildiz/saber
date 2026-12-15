@@ -35,7 +35,8 @@ approve your own work: the Oracle and the gate do that.
    A `halt:<reason>` other than `already-frozen` means the bundle was rejected and moved to
    `rejected/`. Launch the Oracle once more the same way and freeze again. If it halts a second
    time, stop and report both reasons to the user.
-5. Run the gate:
+5. Run the gate. It runs both test suites, so give the Bash call a timeout of 600000 ms; for a
+   suite that takes longer than ten minutes, run it in the background and wait for it to finish:
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/saber.py" gate

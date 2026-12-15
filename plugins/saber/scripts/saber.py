@@ -8,6 +8,27 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+def hook_fast_path() -> int:
+    """`saber.py hook` before argparse and the heavy imports: no round, no work."""
+    import json
+    from saberlib.fast import round_may_be_open
+    text = sys.stdin.read()
+    try:
+        cwd = json.loads(text).get("cwd") or os.getcwd()
+    except (ValueError, AttributeError):
+        cwd = os.getcwd()
+    if not round_may_be_open(cwd):
+        return 0
+    from saberlib.hook import main_hook
+    out = main_hook(text)
+    if out:
+        print(out)
+    return 0
+
+
+if sys.argv[1:] == ["hook"]:
+    sys.exit(hook_fast_path())
+
 from saberlib import rounds  # noqa: E402
 from saberlib.state import SaberError, repo_root  # noqa: E402
 
