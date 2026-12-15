@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "saber",
+  "description": "SABER: the agent that writes the code never approves it.",
+  "owner": {
+    "name": "CemAyyildiz"
+  },
+  "plugins": [
+    {
+      "name": "saber",
+      "description": "Spec, Approve, Build, Examine, Release: tagged acceptance criteria, a blind Oracle that writes black-box tests, and a hook-enforced gate on commit and merge.",
+      "source": "./plugins/saber",
+      "category": "development"
+    }
+  ]
+}

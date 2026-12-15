@@ -70,16 +70,25 @@ class OracleTests(unittest.TestCase):
         self.assertIsNone(self.read(self.root / "docs/api.md"))
         self.assertIsNone(self.read(self.root / "openapi.yaml"))
 
-    def test_oracle_glob_without_path_denied(self):
-        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="**/*.py")))
+    def test_oracle_grep_without_path_denied(self):
         self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ")))
-
-    def test_oracle_glob_in_round_ok(self):
-        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path=rd(self.root))))
-        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="../../../*",
-                                       path=rd(self.root))))
-        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="*",
+        self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ",
                                        path=str(self.root))))
+        self.assertIsNotNone(decide(ev(self.root, "Grep", ORACLE, pattern="def ",
+                                       path=str(self.root / "calc.py"))))
+
+    def test_oracle_grep_in_round_and_contract_ok(self):
+        self.assertIsNone(decide(ev(self.root, "Grep", ORACLE, pattern="C1", path=rd(self.root))))
+        self.assertIsNone(decide(ev(self.root, "Grep", ORACLE, pattern="add",
+                                    path=str(self.root / "docs/api.md"))))
+
+    def test_oracle_glob_lists_names_inside_repo(self):
+        # Glob shows file names only, so the Oracle may list the repo to find contract files.
+        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="docs/*")))
+        self.assertIsNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path=str(self.root))))
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="../../*",
+                                       path=rd(self.root))))
+        self.assertIsNotNone(decide(ev(self.root, "Glob", ORACLE, pattern="*", path="/etc")))
 
     def test_oracle_write_in_bundle_ok(self):
         self.assertIsNone(decide(ev(self.root, "Write", ORACLE,

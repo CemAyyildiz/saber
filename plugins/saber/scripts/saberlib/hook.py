@@ -59,14 +59,17 @@ def _oracle(event: dict, root: Path, rid: str) -> str | None:
         ok = (p in (d / "issue.md", d / "criteria.md", (saber_dir(root) / "config.json").resolve())
               or _inside(p, d / "oracle") or _contract_match(root, p, cfg))
         return None if ok else "the Oracle is blind: it reads only the criteria, the issue and the contract"
-    if tool in ("Glob", "Grep"):
+    for key in ("pattern", "glob"):
+        v = str(ti.get(key) or "")
+        if (tool == "Glob" or key == "glob") and (".." in v or v.startswith(("/", "~"))):
+            return "the Oracle may not search outside the repository"
+    if tool == "Glob":
+        # Glob returns file names only; contents stay behind Read and Grep.
+        p = _path(root, cwd, ti.get("path") or cwd)
+        return None if _inside(p, root) else "the Oracle may not list outside the repository"
+    if tool == "Grep":
         if not ti.get("path"):
-            return "the Oracle must give Glob/Grep a path inside its round or a contract file"
-        for key in ("pattern", "glob"):
-            v = str(ti.get(key) or "")
-            if tool == "Glob" or key == "glob":
-                if ".." in v or v.startswith("/") or v.startswith("~"):
-                    return "the Oracle may not search outside its round"
+            return "the Oracle must give Grep a path inside its round or a contract file"
         p = _path(root, cwd, ti["path"])
         if _inside(p, d) or (p.is_file() and _contract_match(root, p, cfg)):
             return None
