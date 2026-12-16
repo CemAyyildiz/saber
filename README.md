@@ -1,6 +1,13 @@
 # SABER
 
+[![test](https://github.com/CemAyyildiz/saber/actions/workflows/test.yml/badge.svg)](https://github.com/CemAyyildiz/saber/actions/workflows/test.yml)
+
 **The agent that writes the code never approves it.**
+
+![A SABER round: criteria approved, the Oracle's blind tests pass, a one-line round() edit breaks C4, the gate refuses the release until it is fixed](docs/demo.gif)
+
+<sub>A real round on a small Python service, shortened. The bad `round()` edit was made by hand
+after the pass, to show the gate at work.</sub>
 
 SABER is a Claude Code plugin for shipping features with an independent check built in. Claude
 writes the code. A second, *blind* agent, the Oracle, writes acceptance tests without ever seeing
