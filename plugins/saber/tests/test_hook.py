@@ -259,7 +259,8 @@ class WindowsPathTests(unittest.TestCase):
         from saberlib.hook import BASH_ALLOWED
         for cmd in (r'bash "C:\Users\me\.claude\plugins\cache\saber\saber\0.1.2\scripts\saber" status',
                     'bash "/c/Users/me/.claude/plugins/cache/saber/scripts/saber" gate',
-                    'bash /home/me/.claude/plugins/saber/scripts/saber freeze'):
+                    'bash /home/me/.claude/plugins/saber/scripts/saber freeze',
+                    "bash 'D:\\a\\saber\\plugins\\saber\\scripts\\saber' freeze"):
             m = BASH_ALLOWED.match(cmd)
             self.assertIsNotNone(m, cmd)
 
@@ -267,7 +268,9 @@ class WindowsPathTests(unittest.TestCase):
         from saberlib.hook import BASH_ALLOWED
         for cmd in ('bash "x\\" ; rm -rf y; \\"/scripts/saber" status',
                     'bash "/a/scripts/saber" status; rm -rf .saber',
-                    'bash "/a/scripts/saber" status `id`'):
+                    'bash "/a/scripts/saber" status `id`',
+                    "bash 'x' ; rm -rf y; '/a/scripts/saber' status",
+                    "bash '/a/scripts/saber' status; id"):
             self.assertIsNone(BASH_ALLOWED.match(cmd), cmd)
 
     def test_native_converts_git_bash_drive_paths(self):

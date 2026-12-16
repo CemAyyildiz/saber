@@ -29,7 +29,7 @@ class LayoutTests(unittest.TestCase):
         plugin = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
         market = json.loads((REPO / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(plugin["name"], "saber")
-        self.assertEqual(plugin["version"], "0.1.2")
+        self.assertEqual(plugin["version"], "0.1.3")
         self.assertEqual(plugin["license"], "MIT")
         self.assertEqual(market["name"], "saber")
         [entry] = market["plugins"]

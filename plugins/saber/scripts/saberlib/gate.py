@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -34,12 +35,29 @@ def _lock_hash(d) -> str | None:
     return json.loads(p.read_text())["hash"]
 
 
-def shell_argv(cmd: str, platform: str = sys.platform, env=None) -> tuple:
-    """How to run a config command: through Git Bash on Windows when the launcher found it (the
-    commands are written in POSIX shell), otherwise the platform shell."""
+def find_git_bash(which=shutil.which, isfile=os.path.isfile):
+    """Git for Windows' bash, found next to git (cmd/, bin/ or mingw64/bin/). Never WSL's bash."""
+    git = which("git")
+    if not git:
+        return None
+    d = os.path.dirname(git)
+    for _ in range(3):
+        for rel in ("bin/bash.exe", "usr/bin/bash.exe"):
+            cand = d + "/" + rel
+            if isfile(cand):
+                return cand
+        d = os.path.dirname(d)
+    return None
+
+
+def shell_argv(cmd: str, platform: str = sys.platform, env=None, find=find_git_bash) -> tuple:
+    """How to run a config command: through bash everywhere (the commands are written in POSIX
+    shell). On Windows that is Git Bash, from the launcher or found next to git."""
     env = os.environ if env is None else env
-    if platform == "win32" and env.get("SABER_SHELL"):
-        return [env["SABER_SHELL"], "-c", cmd], False
+    if platform == "win32":
+        bash = env.get("SABER_SHELL") or find()
+        if bash:
+            return [bash, "-c", cmd], False
     return cmd, True
 
 

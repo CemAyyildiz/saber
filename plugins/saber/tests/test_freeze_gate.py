@@ -128,8 +128,22 @@ class PlatformTests(unittest.TestCase):
         env = {"SABER_SHELL": r"C:\Program Files\Git\usr\bin\bash.exe"}
         self.assertEqual(shell_argv("pytest -q 'a b'", "win32", env),
                          ([r"C:\Program Files\Git\usr\bin\bash.exe", "-c", "pytest -q 'a b'"], False))
-        self.assertEqual(shell_argv("pytest", "win32", {}), ("pytest", True))
+        self.assertEqual(shell_argv("pytest", "win32", {}, find=lambda: None), ("pytest", True))
         self.assertEqual(shell_argv("pytest", "linux", env), ("pytest", True))
+
+    def test_gate_finds_git_bash_without_the_launcher(self):
+        from saberlib.gate import find_git_bash, shell_argv
+        files = {"C:/Program Files/Git/bin/bash.exe", "C:/Program Files/Git/usr/bin/bash.exe"}
+        which = {"git": "C:/Program Files/Git/cmd/git.exe"}.get
+        self.assertEqual(find_git_bash(which, files.__contains__), "C:/Program Files/Git/bin/bash.exe")
+        which = {"git": "C:/Program Files/Git/mingw64/bin/git.exe"}.get
+        self.assertEqual(find_git_bash(which, files.__contains__), "C:/Program Files/Git/bin/bash.exe")
+        self.assertIsNone(find_git_bash({}.get, files.__contains__))
+        # never WSL's bash from System32
+        which = {"git": "C:/Windows/System32/git.exe"}.get
+        self.assertIsNone(find_git_bash(which, {"C:/Windows/System32/bash.exe"}.__contains__))
+        found = shell_argv("pytest", "win32", {}, find=lambda: "C:/Git/bin/bash.exe")
+        self.assertEqual(found, (["C:/Git/bin/bash.exe", "-c", "pytest"], False))
 
     def test_bundle_path_uses_forward_slashes_on_windows(self):
         from pathlib import PureWindowsPath, PurePosixPath

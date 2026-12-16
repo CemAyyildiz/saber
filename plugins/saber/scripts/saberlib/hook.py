@@ -15,10 +15,11 @@ from .state import SaberError, active_round, load_config, repo_root, round_dir, 
 OWN_CLI = (Path(__file__).resolve().parent.parent / "saber").resolve()  # the bash launcher
 ALLOWED_SUBS = ("init", "spec", "check-criteria", "freeze", "gate", "release-check", "status")
 # One shape only: [bash] "<path>/scripts/saber" <sub> [plain args]. A quoted path may hold
-# Windows backslashes but never a quote, `$` or backtick; args hold no shell operators.
+# Windows backslashes; a double-quoted one never `$` or backtick. Args hold no shell operators.
 BASH_ALLOWED = re.compile(
     r'^\s*(?:bash\s+)?'
-    r'(?:"(?P<q>[^"$`\n]*[\\/]scripts[\\/]saber)"|(?P<u>[^\s"\';|&$`<>()\\]*/scripts/saber))'
+    r'(?:"(?P<q>[^"$`\n]*[\\/]scripts[\\/]saber)"|\'(?P<s>[^\'\n]*[\\/]scripts[\\/]saber)\''
+    r'|(?P<u>[^\s"\';|&$`<>()\\]*/scripts/saber))'
     r'\s+(?P<sub>' + "|".join(re.escape(s) for s in ALLOWED_SUBS) + r')'
     r'(?P<args>\s+[^;|&$`<>()\\\n]*)?\s*$'
 )
@@ -113,7 +114,7 @@ def _bash(command: str, root: Path, cwd: str) -> str | None:
             return ("only a single plain call of the plugin's launcher, "
                     'bash "<plugin>/scripts/saber" <command> '
                     f"({', '.join(ALLOWED_SUBS)}) may touch .saber/")
-        if _path(root, cwd, m.group("q") or m.group("u")) != OWN_CLI:
+        if _path(root, cwd, m.group("q") or m.group("s") or m.group("u")) != OWN_CLI:
             return "only the SABER plugin's own launcher may touch .saber/"
         return None
     if any(g.search(command) for g in GATED):
