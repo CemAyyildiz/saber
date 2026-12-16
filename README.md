@@ -24,9 +24,6 @@ SABER is named after the five steps of a round:
 | **E**xamine | Oracle + gate | The Oracle reads only the criteria and your contract (API spec, README, docs) and writes black-box tests. They are frozen, then a deterministic gate runs your tests and the Oracle's. |
 | **R**elease | Gate | On a pass, commit and merge open for exactly that state of the code. |
 
-It is the PROVE method (built for the GitLab AI Hackathon 2026 on the GitLab Duo Agent Platform)
-brought into Claude Code, without the GitLab and cloud infrastructure it ran on there.
-
 ## Install
 
 In Claude Code:
